@@ -83,3 +83,6 @@ examples/all_plugins/pubspec.yaml
 
 # Downloaded by the plugin tools.
 google-java-format-1.3-all-deps.jar
+
+# Claude Code の個人設定（許可リスト・env。認証情報が入りうる）。共有設定は .claude/settings.json
+.claude/settings.local.json
