@@ -65,7 +65,19 @@ class PdfControllerPinch extends TransformationController
   int? get pagesCount => _document?.pagesCount;
 
   /// Get page location. If the page is out of view,
-  Rect? getPageRect(int pageNumber) => _state!._pages[pageNumber - 1].rect;
+  ///
+  /// Returns null while the pages are not laid out yet: [_loadDocument] adds
+  /// them only after reading every page, and a page navigation (for example
+  /// [nextPage]) can come in meanwhile. Also null for a page that does not
+  /// exist, so [calculatePageFitMatrix] gives no destination instead of
+  /// throwing a RangeError.
+  Rect? getPageRect(int pageNumber) {
+    final pages = _state?._pages;
+    if (pages == null || pageNumber < 1 || pageNumber > pages.length) {
+      return null;
+    }
+    return pages[pageNumber - 1].rect;
+  }
 
   /// Load document
   Future<void> loadDocument(
