@@ -88,18 +88,26 @@ class PdfControllerPinch extends TransformationController
       _document = await documentFuture;
 
       _state!._pages.clear();
-      final List<_PdfPageState> pages = [];
-      final firstPage = await _document!.getPage(1, autoCloseAndroid: true);
-      final firstPageSize = Size(
-        firstPage.width,
-        firstPage.height,
-      );
-      for (int i = 0; i < _document!.pagesCount; i++) {
-        pages.add(_PdfPageState._(
-          pageNumber: i + 1,
-          pageSize: firstPageSize,
-        ));
+      // Read every page's size up front. Laying all pages out with the size
+      // of the first page and correcting each one only when it came near the
+      // view re-laid out the whole document under the current matrix: a wider
+      // page made every page narrower, so a zoomed view jumped elsewhere.
+      final pdfPages = await Future.wait([
+        for (int i = 0; i < _document!.pagesCount; i++)
+          _document!.getPage(i + 1, autoCloseAndroid: true),
+      ]);
+      if (_state == null) {
+        return;
       }
+      final List<_PdfPageState> pages = [
+        for (final pdfPage in pdfPages)
+          _PdfPageState._(
+            pageNumber: pdfPage.pageNumber,
+            pageSize: Size(pdfPage.width, pdfPage.height),
+          )
+            ..pdfPage = pdfPage
+            ..status = _PdfPageLoadingStatus.initialized,
+      ];
       _state!._firstControllerAttach = true;
       _state!._pages.addAll(pages);
 
