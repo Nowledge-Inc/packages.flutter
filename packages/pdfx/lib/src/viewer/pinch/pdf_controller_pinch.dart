@@ -21,6 +21,17 @@ class PdfControllerPinch extends TransformationController
 
   int? _pendingInitialPage;
 
+  /// The page a navigation asked for before the pages were laid out
+  /// ([animateToPage] keeps it; the first layout goes there).
+  int? _pageAskedBeforeLayout;
+
+  /// Takes [_pageAskedBeforeLayout], leaving null.
+  int? _takePageAskedBeforeLayout() {
+    final value = _pageAskedBeforeLayout;
+    _pageAskedBeforeLayout = null;
+    return value;
+  }
+
   int? get pendingInitialPage {
     final value = _pendingInitialPage;
     _pendingInitialPage = null;
@@ -68,9 +79,10 @@ class PdfControllerPinch extends TransformationController
   ///
   /// Returns null while the pages are not laid out yet: [_loadDocument] adds
   /// them only after reading every page, and a page navigation (for example
-  /// [nextPage]) can come in meanwhile. Also null for a page that does not
-  /// exist, so [calculatePageFitMatrix] gives no destination instead of
-  /// throwing a RangeError.
+  /// [nextPage]) can come in meanwhile ([animateToPage] keeps that page for
+  /// the first layout). Also null for a page that does not exist, so
+  /// [calculatePageFitMatrix] gives no destination instead of throwing a
+  /// RangeError.
   Rect? getPageRect(int pageNumber) {
     final pages = _state?._pages;
     if (pages == null || pageNumber < 1 || pageNumber > pages.length) {
@@ -96,6 +108,7 @@ class PdfControllerPinch extends TransformationController
 
     try {
       _state?._releasePages();
+      _pageAskedBeforeLayout = null;
 
       _document = await documentFuture;
 
@@ -203,6 +216,10 @@ class PdfControllerPinch extends TransformationController
       );
 
   /// Go to the specified page.
+  ///
+  /// Before the pages are laid out, the page is kept and the first layout
+  /// goes there (a later call replaces it). Dropping it would leave the view
+  /// on the first page while the caller already shows the page it asked for.
   Future<void> animateToPage({
     required int pageNumber,
     double? padding,
@@ -212,6 +229,11 @@ class PdfControllerPinch extends TransformationController
     if (pageNumber < 1 || pageNumber > _document!.pagesCount) {
       return Future.value();
     }
+    if (getPageRect(pageNumber) == null) {
+      _pageAskedBeforeLayout = pageNumber;
+      return Future.value();
+    }
+    _pageAskedBeforeLayout = null;
 
     return goTo(
       destination: calculatePageFitMatrix(
@@ -228,11 +250,18 @@ class PdfControllerPinch extends TransformationController
   /// The returned [Future] resolves when the animation completes.
   ///
   /// The `duration` and `curve` arguments must not be null.
+  ///
+  /// Before the pages are laid out, counts from the page an earlier call
+  /// asked for (see [animateToPage]), so pressing twice asks for two pages on.
   Future<void> nextPage({
     required Duration duration,
     required Curve curve,
   }) =>
-      animateToPage(pageNumber: page + 1, duration: duration, curve: curve);
+      animateToPage(
+        pageNumber: (_pageAskedBeforeLayout ?? page) + 1,
+        duration: duration,
+        curve: curve,
+      );
 
   /// Animates the controlled [PdfViewPinch] to the previous page.
   ///
@@ -240,11 +269,17 @@ class PdfControllerPinch extends TransformationController
   /// The returned [Future] resolves when the animation completes.
   ///
   /// The `duration` and `curve` arguments must not be null.
+  ///
+  /// Counts like [nextPage] before the pages are laid out.
   Future<void> previousPage({
     required Duration duration,
     required Curve curve,
   }) =>
-      animateToPage(pageNumber: page - 1, duration: duration, curve: curve);
+      animateToPage(
+        pageNumber: (_pageAskedBeforeLayout ?? page) - 1,
+        duration: duration,
+        curve: curve,
+      );
 
   /// Current view rectangle.
   /// If the controller is not ready([PdfViewPinch]), the property
