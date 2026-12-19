@@ -91,8 +91,8 @@ class _PdfViewPinchState extends State<PdfViewPinch>
   Timer? _realSizeUpdateTimer;
 
   /// Bumped by every [_updateRealSizeOverlay] pass. Cancelling the timer does
-  /// not stop a pass that is already awaiting a render, so an older pass must
-  /// not move the overlay after a newer one started.
+  /// not stop a pass that is already awaiting a render, so an older pass stops
+  /// once a newer one started (after applying the render it was awaiting).
   int _realSizeUpdateGeneration = 0;
   Size? _docSize;
   final Map<int, double> _visiblePages = <int, double>{};
@@ -495,16 +495,22 @@ class _PdfViewPinchState extends State<PdfViewPinch>
           allowAntiAliasing: true,
           backgroundColor: '#ffffff',
         );
-        if (generation != _realSizeUpdateGeneration) {
-          return;
-        }
         // Move the overlay only now that the texture holds this region: moving
         // it before the render finished showed the previous region's pixels at
         // the new position.
+        //
+        // Move it even if a newer pass has started. `updated` means the
+        // texture now holds this region (a render superseded by a newer
+        // updateRect on the same texture returns false), so the overlay must
+        // follow it. A newer pass that has not reached this page yet would
+        // otherwise leave these pixels at the previous position until it does.
         if (updated) {
           page
             ..realSizeOverlayRect = overlayRect
             .._updateRealSizeOverlay();
+        }
+        if (generation != _realSizeUpdateGeneration) {
+          return;
         }
       }
     }
