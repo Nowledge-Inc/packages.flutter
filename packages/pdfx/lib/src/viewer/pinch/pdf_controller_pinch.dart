@@ -92,22 +92,36 @@ class PdfControllerPinch extends TransformationController
       // of the first page and correcting each one only when it came near the
       // view re-laid out the whole document under the current matrix: a wider
       // page made every page narrower, so a zoomed view jumped elsewhere.
-      final pdfPages = await Future.wait([
-        for (int i = 0; i < _document!.pagesCount; i++)
-          _document!.getPage(i + 1, autoCloseAndroid: true),
+      //
+      // The first page must load, as before. Any other page that fails here
+      // keeps the size of the first page and is read again when it comes
+      // near the view, as before, so a broken page fails the same way it did.
+      final firstPage = await _document!.getPage(1, autoCloseAndroid: true);
+      final otherPages = await Future.wait([
+        for (int i = 1; i < _document!.pagesCount; i++)
+          _document!
+              .getPage(i + 1, autoCloseAndroid: true)
+              .then<PdfPage?>((page) => page, onError: (Object _) => null),
       ]);
       if (_state == null) {
         return;
       }
-      final List<_PdfPageState> pages = [
-        for (final pdfPage in pdfPages)
-          _PdfPageState._(
-            pageNumber: pdfPage.pageNumber,
-            pageSize: Size(pdfPage.width, pdfPage.height),
-          )
-            ..pdfPage = pdfPage
-            ..status = _PdfPageLoadingStatus.initialized,
-      ];
+      final firstPageSize = Size(firstPage.width, firstPage.height);
+      final List<_PdfPageState> pages = [];
+      final pdfPages = <PdfPage?>[firstPage, ...otherPages];
+      for (int i = 0; i < pdfPages.length; i++) {
+        final pdfPage = pdfPages[i];
+        if (pdfPage == null) {
+          pages.add(_PdfPageState._(pageNumber: i + 1, pageSize: firstPageSize));
+          continue;
+        }
+        pages.add(_PdfPageState._(
+          pageNumber: i + 1,
+          pageSize: Size(pdfPage.width, pdfPage.height),
+        )
+          ..pdfPage = pdfPage
+          ..status = _PdfPageLoadingStatus.initialized);
+      }
       _state!._firstControllerAttach = true;
       _state!._pages.addAll(pages);
 
