@@ -227,8 +227,11 @@ class _PdfViewPinchState extends State<PdfViewPinch>
         // widget.params?.onViewerControllerInitialized?.call(_controller);
 
         if (mounted) {
-          final initialPage = _controller.initialPage;
-          if (initialPage != 1) {
+          // A page navigation that came in before this layout goes to its
+          // page now (see [PdfControllerPinch.animateToPage]).
+          final askedPage = _controller._takePageAskedBeforeLayout();
+          final initialPage = askedPage ?? _controller.initialPage;
+          if (initialPage != 1 || askedPage != null) {
             final m =
                 _controller.calculatePageFitMatrix(pageNumber: initialPage);
             if (m != null) {
@@ -237,6 +240,16 @@ class _PdfViewPinchState extends State<PdfViewPinch>
           }
           _forceUpdatePagePreviews = true;
           _determinePagesToShow();
+          if (askedPage != null) {
+            // The controller's listener read the visible pages before
+            // _determinePagesToShow updated them, so it did not tell the move.
+            final page = _controller.page;
+            if (page != _controller._prevPage) {
+              _controller._prevPage = page;
+              _controller.pageListenable.value = page;
+              widget.onPageChanged?.call(page);
+            }
+          }
         }
       });
       return;
