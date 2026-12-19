@@ -344,7 +344,14 @@ class PdfPageTextureWeb extends PdfPageTexture {
   RgbaData _updateTexSize(int id, int width, int height,
       [Uint8List? sourceData]) {
     final oldData = _textures[id];
-    if (oldData != null && oldData.width == width && oldData.height == height) {
+    // Keep the old data only when there is nothing new to store. A redraw of
+    // the same size still carries new pixels: PdfViewPinch redraws the visible
+    // part of a zoomed page at the viewport size on every scroll, and dropping
+    // `sourceData` here left the texture showing the part drawn first.
+    if (sourceData == null &&
+        oldData != null &&
+        oldData.width == width &&
+        oldData.height == height) {
       return oldData;
     }
     final data = _textures[id] = sourceData != null
