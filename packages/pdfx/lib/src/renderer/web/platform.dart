@@ -280,6 +280,12 @@ class PdfPageTextureWeb extends PdfPageTexture {
   int? _texWidth;
   int? _texHeight;
 
+  /// Bumped by every [updateRect] call and by [dispose]. Renders can finish
+  /// out of order (converting a busier region to PNG takes longer), so a
+  /// render stores its result only if no newer call started meanwhile and the
+  /// texture is still alive.
+  int _updateSequence = 0;
+
   @override
   int? get textureWidth => _texWidth;
 
@@ -291,6 +297,7 @@ class PdfPageTextureWeb extends PdfPageTexture {
 
   @override
   Future<void> dispose() async {
+    _updateSequence++;
     _textures.remove(id);
     web.window.setProperty('pdfx_texture_$id'.toJS, null);
   }
@@ -311,6 +318,7 @@ class PdfPageTextureWeb extends PdfPageTexture {
     String? backgroundColor,
     bool allowAntiAliasing = true,
   }) {
+    final sequence = ++_updateSequence;
     return _renderRaw(
       documentId: documentId,
       pageNumber: pageNumber,
@@ -323,6 +331,10 @@ class PdfPageTextureWeb extends PdfPageTexture {
       backgroundColor: backgroundColor,
       dontFlip: false,
       handleRawData: (src, width, height) {
+        if (sequence != _updateSequence) {
+          // A newer call (or dispose) superseded this render.
+          return false;
+        }
         _updateTexSize(id, textureWidth!, textureHeight!, src);
         PdfxWeb._eventStreamController.sink.add(id);
 

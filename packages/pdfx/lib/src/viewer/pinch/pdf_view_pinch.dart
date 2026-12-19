@@ -89,6 +89,11 @@ class _PdfViewPinchState extends State<PdfViewPinch>
   Exception? _loadingError;
   Size? _lastViewSize;
   Timer? _realSizeUpdateTimer;
+
+  /// Bumped by every [_updateRealSizeOverlay] pass. Cancelling the timer does
+  /// not stop a pass that is already awaiting a render, so an older pass must
+  /// not move the overlay after a newer one started.
+  int _realSizeUpdateGeneration = 0;
   Size? _docSize;
   final Map<int, double> _visiblePages = <int, double>{};
 
@@ -426,6 +431,7 @@ class _PdfViewPinchState extends State<PdfViewPinch>
     if (_pages.isEmpty) {
       return;
     }
+    final generation = ++_realSizeUpdateGeneration;
 
     const fullPurgeDistThreshold = 33;
     const partialRemovalDistThreshold = 8;
@@ -464,17 +470,19 @@ class _PdfViewPinchState extends State<PdfViewPinch>
       } else {
         // render real-size overlay
         final offset = part.topLeft - pageRectZoomed.topLeft;
-        page
-          ..realSizeOverlayRect = Rect.fromLTWH(
-            offset.dx / r,
-            offset.dy / r,
-            part.width / r,
-            part.height / r,
-          )
-          ..realSize ??= await page.pdfPage.createTexture();
+        final overlayRect = Rect.fromLTWH(
+          offset.dx / r,
+          offset.dy / r,
+          part.width / r,
+          part.height / r,
+        );
+        page.realSize ??= await page.pdfPage.createTexture();
+        if (generation != _realSizeUpdateGeneration) {
+          return;
+        }
         final w = (part.width * dpr).toInt();
         final h = (part.height * dpr).toInt();
-        await page.realSize!.updateRect(
+        final updated = await page.realSize!.updateRect(
           documentId: _controller._document!.id,
           width: w,
           height: h,
@@ -487,7 +495,17 @@ class _PdfViewPinchState extends State<PdfViewPinch>
           allowAntiAliasing: true,
           backgroundColor: '#ffffff',
         );
-        page._updateRealSizeOverlay();
+        if (generation != _realSizeUpdateGeneration) {
+          return;
+        }
+        // Move the overlay only now that the texture holds this region: moving
+        // it before the render finished showed the previous region's pixels at
+        // the new position.
+        if (updated) {
+          page
+            ..realSizeOverlayRect = overlayRect
+            .._updateRealSizeOverlay();
+        }
       }
     }
   }

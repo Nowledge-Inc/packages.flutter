@@ -28,6 +28,11 @@ class _PdfTextureState extends State<PdfTexture> {
   ui.Image? _image;
   bool _firstBuild = true;
 
+  /// Bumped by every [_requestUpdate]. Decodes can finish out of order (a
+  /// larger or busier image takes longer), so only the latest request may set
+  /// [_image].
+  int _updateRequest = 0;
+
   @override
   void initState() {
     super.initState();
@@ -65,15 +70,21 @@ class _PdfTextureState extends State<PdfTexture> {
   }
 
   Future<void> _requestUpdate() async {
+    final request = ++_updateRequest;
     final data = widget.data;
+    ui.Image? image;
     if (data != null) {
       final codec = await ui.instantiateImageCodec(data.data);
       final frame = await codec.getNextFrame();
-
-      _image = frame.image;
-    } else {
-      _image = null;
+      image = frame.image;
     }
+    if (request != _updateRequest) {
+      // A newer request superseded this one; its image must not be replaced
+      // by this older one.
+      image?.dispose();
+      return;
+    }
+    _image = image;
     if (mounted) {
       setState(() {});
     }
