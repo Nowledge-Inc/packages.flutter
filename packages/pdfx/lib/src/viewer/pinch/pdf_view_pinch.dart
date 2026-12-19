@@ -660,14 +660,17 @@ class _PdfViewPinchState extends State<PdfViewPinch>
                 ),
                 ValueListenableBuilder<int>(
                   valueListenable: page._realSizeNotifier,
+                  // The texture places itself: on web it keeps the previous
+                  // render at its previous rect until the new render is
+                  // decoded, so the rect and the pixels change together.
                   builder: (context, value, child) =>
                       page.realSizeOverlayRect != null && page.realSize != null
-                          ? Positioned(
-                              left: page.realSizeOverlayRect!.left,
-                              top: page.realSizeOverlayRect!.top,
-                              width: page.realSizeOverlayRect!.width,
-                              height: page.realSizeOverlayRect!.height,
-                              child: PdfTexture(textureId: page.realSize!.id),
+                          ? Positioned.fill(
+                              child: PdfTexture(
+                                textureId: page.realSize!.id,
+                                placement: page.realSizeOverlayRect,
+                                revision: value,
+                              ),
                             )
                           : Container(),
                 ),
